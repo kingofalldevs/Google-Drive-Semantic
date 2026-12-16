@@ -21,9 +21,9 @@ You ask a question. The app turns that question into an **embedding vector**, co
 
 A deployed instance is running on Render:
 
-<a href="https://spring-rag-example.onrender.com/api/rag/search?query=prince%20is%20cosine" target="_blank" rel="noopener noreferrer">https://spring-rag-example.onrender.com/api/rag/search?query=prince%20is%20cosine</a>
+<a href="https://spring-rag-example.onrender.com/" target="_blank" rel="noopener noreferrer">https://spring-rag-example.onrender.com/</a>
 
-Change the `query` parameter to anything you like, e.g. `?query=what%20is%20the%20capital%20of%20Ghana`, and watch the results come back ranked by similarity score. The top result is the chunk the embedding model considered most relevant to your question.
+Type any question into the search box and watch the results come back ranked by similarity score. The top result is the chunk the embedding model considered most relevant to your question.
 
 > ⚠️ The live instance runs on Render's free tier, so the first request may take a few seconds while the service wakes up.
 
