@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Semantic Search — RAG Demo</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Semantic Search</h1>
+
+    </header>
+
+    <form class="search" id="search-form">
+      <input
+        id="query"
+        type="text"
+        placeholder="e.g. what is the capital of Ghana?"
+        autocomplete="off"
+        autofocus
+      />
+      <button type="submit" id="submit">Search</button>
+    </form>
+
+    <div class="status" id="status"></div>
+    <div id="results">
+      <div class="empty">Results will appear here.</div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('search-form');
+    const input = document.getElementById('query');
+    const button = document.getElementById('submit');
+    const statusEl = document.getElementById('status');
+    const resultsEl = document.getElementById('results');
+
+    function scoreClass(score) {
+      if (score >= 0.75) return 'var(--good)';
+      if (score >= 0.4) return 'var(--warn)';
+      return 'var(--low)';
+    }
+
+    function renderResults(items) {
+      resultsEl.innerHTML = '';
+
+      if (!items || items.length === 0) {
+        resultsEl.innerHTML = '<div class="empty">No results.</div>';
+        return;
+      }
+
+      items.forEach((item, i) => {
+        const score = typeof item.score === 'number' ? item.score : 0;
+        const pct = Math.max(0, Math.min(1, score)) * 100;
+        const color = scoreClass(score);
+
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        const head = document.createElement('div');
+        head.className = 'card-head';
+
+        const rank = document.createElement('span');
+        rank.className = 'rank';
+        rank.textContent = '#' + (i + 1);
+
+        const scoreEl = document.createElement('span');
+        scoreEl.className = 'score';
+        scoreEl.style.color = color;
+        scoreEl.textContent = score.toFixed(3);
+
+        head.appendChild(rank);
+        head.appendChild(scoreEl);
+
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        const fill = document.createElement('span');
+        fill.style.width = pct + '%';
+        fill.style.background = color;
+        bar.appendChild(fill);
+
+        const text = document.createElement('p');
+        text.className = 'card-text';
+        text.textContent = item.text;
+
+        card.appendChild(head);
+        card.appendChild(bar);
+        card.appendChild(text);
+        resultsEl.appendChild(card);
+      });
+    }
+
+    async function search(query) {
+      button.disabled = true;
+      button.classList.add('loading');
+      statusEl.className = 'status';
+      statusEl.innerHTML = '<span class="spinner" aria-hidden="true"></span>Searching…';
+
+      try {
+        const res = await fetch('/api/rag/search?query=' + encodeURIComponent(query));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+
+        const data = await res.json();
+        renderResults(data);
+        statusEl.textContent = '';
+      } catch (err) {
+        resultsEl.innerHTML = '';
+        statusEl.className = 'status error';
+        statusEl.textContent = 'Search failed: ' + err.message;
+      } finally {
+        button.disabled = false;
+        button.classList.remove('loading');
+      }
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (!q) return;
+      search(q);
+    });
+  </script>
+</body>
+</html>
