@@ -17,7 +17,7 @@ You ask a question. The app turns that question into an **embedding vector**, co
    rank by cosine similarity  ──►  top 10 chunks + scores
 ```
 
-## 🚀 Try the Live Demo
+## Try the Live Demo
 
 A deployed instance is running on Render:
 
