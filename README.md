@@ -23,13 +23,6 @@ A deployed instance is running on Render:
 
 <a href="https://spring-rag-example.onrender.com/api/rag/search?query=prince%20is%20cosine" target="_blank" rel="noopener noreferrer">https://spring-rag-example.onrender.com/api/rag/search?query=prince%20is%20cosine</a>
 
-Log in with HTTP Basic auth when prompted:
-
-- **Username:** `admin`
-- **Password:** `Localloco333`
-
-Tap the copy icon on either line to copy it to your clipboard.
-
 Change the `query` parameter to anything you like, e.g. `?query=what%20is%20the%20capital%20of%20Ghana`, and watch the results come back ranked by similarity score. The top result is the chunk the embedding model considered most relevant to your question.
 
 > ⚠️ The live instance runs on Render's free tier, so the first request may take a few seconds while the service wakes up.
@@ -50,7 +43,7 @@ On startup the app seeds ~20 sample documents (sentences about Spring, Docker, G
 ### Example: ask about a country
 
 ```bash
-curl -u admin:Localloco333 "https://spring-rag-example.onrender.com/api/rag/search?query=what+is+the+capital+of+Ghana"
+curl "https://spring-rag-example.onrender.com/api/rag/search?query=what+is+the+capital+of+Ghana"
 ```
 
 ```json
@@ -67,7 +60,7 @@ Notice the ranking: the *Ghana/Accra* chunk wins by a wide margin, the *West Afr
 ### Example: ask about a concept
 
 ```bash
-curl -u admin:Localloco333 "https://spring-rag-example.onrender.com/api/rag/search?query=how+do+you+measure+how+similar+two+vectors+are"
+curl "https://spring-rag-example.onrender.com/api/rag/search?query=how+do+you+measure+how+similar+two+vectors+are"
 ```
 
 The top result is the chunk about **cosine similarity**, even though the query never uses the word "cosine". That's semantic search at work.
@@ -99,15 +92,12 @@ Returns up to **10** documents, ranked by similarity score (highest first):
 ]
 ```
 
-Protected by Spring Security (HTTP Basic) using `APP_USER` / `APP_PASSWORD`.
-
 ## Tech Stack
 
 - Java 17 / Spring Boot
 - Spring AI (vector store abstraction + embedding model)
 - PostgreSQL + pgvector
 - Google GenAI `gemini-embedding-001` embeddings (384 dimensions)
-- DeepSeek chat model (wired via Spring AI)
 - Docker (Render-ready)
 
 ## Configuration
@@ -120,9 +110,6 @@ Set in `src/main/resources/application.properties`, driven by environment variab
 | `DB_USER` | Database username | `apple` |
 | `DB_PASSWORD` | Database password | *(required)* |
 | `GEMINI_API_KEY` | Google GenAI API key (embeddings) | *(required)* |
-| `DEEPSEEK_API_KEY` | DeepSeek API key (chat model) | *(required)* |
-| `APP_USER` | Spring Security username | `admin` |
-| `APP_PASSWORD` | Spring Security password | *(required)* |
 | `PORT` | HTTP server port | `8080` |
 
 Embeddings and the vector store both use **384 dimensions**; the pgvector schema (`vector_store_gemini`) is created on startup.
@@ -134,8 +121,6 @@ export DB_URL="jdbc:postgresql://localhost:5432/demo"
 export DB_USER="postgres"
 export DB_PASSWORD="secret"
 export GEMINI_API_KEY="..."
-export DEEPSEEK_API_KEY="..."
-export APP_PASSWORD="changeme"
 
 ./mvnw spring-boot:run
 ```
@@ -151,8 +136,6 @@ docker run -p 8080:8080 \
   -e DB_USER="postgres" \
   -e DB_PASSWORD="secret" \
   -e GEMINI_API_KEY="..." \
-  -e DEEPSEEK_API_KEY="..." \
-  -e APP_PASSWORD="changeme" \
   spring-rag-example
 ```
 
@@ -160,7 +143,7 @@ docker run -p 8080:8080 \
 
 1. Push this repo to GitHub.
 2. Create a **Web Service** from the repo — Render detects the `Dockerfile` automatically.
-3. Add the environment variables above (at minimum `DB_URL`, `DB_USER`, `DB_PASSWORD`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `APP_PASSWORD`).
+3. Add the environment variables above (at minimum `DB_URL`, `DB_USER`, `DB_PASSWORD`, `GEMINI_API_KEY`).
 4. Deploy. `PORT` is provided by Render and read automatically.
 
 > The PostgreSQL instance must have the `pgvector` extension available.
