@@ -196,6 +196,23 @@ h1 {
   margin: 0;
 }
 
+.card-source {
+  margin-top: 10px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.card-source a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.card-source a:hover { text-decoration: underline; }
+
+.chunk-index {
+  color: var(--muted);
+}
+
 .empty {
   color: var(--muted);
   font-size: 0.9rem;

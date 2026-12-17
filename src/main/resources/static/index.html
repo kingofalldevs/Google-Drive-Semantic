@@ -88,6 +88,30 @@
         card.appendChild(head);
         card.appendChild(bar);
         card.appendChild(text);
+
+        const meta = item.metadata || {};
+        if (meta.source === 'google-drive' && meta.fileName) {
+          const source = document.createElement('div');
+          source.className = 'card-source';
+          if (meta.webViewLink) {
+            const link = document.createElement('a');
+            link.href = meta.webViewLink;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = meta.fileName;
+            source.appendChild(link);
+          } else {
+            source.textContent = meta.fileName;
+          }
+          if (typeof meta.chunkIndex === 'number' && typeof meta.chunkCount === 'number') {
+            const chunk = document.createElement('span');
+            chunk.className = 'chunk-index';
+            chunk.textContent = ' · chunk ' + (meta.chunkIndex + 1) + '/' + meta.chunkCount;
+            source.appendChild(chunk);
+          }
+          card.appendChild(source);
+        }
+
         resultsEl.appendChild(card);
       });
     }

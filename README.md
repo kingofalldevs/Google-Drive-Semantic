@@ -1,20 +1,23 @@
-# Watch semantic search rank chunks
+# Google Drive Semantic Search
 
-This is a small, hands-on demo of **how Retrieval-Augmented Generation (RAG) actually works** using **embedding models** and **vector similarity search**.
+A small, hands-on demo of **how Retrieval-Augmented Generation (RAG) actually works** using **embedding models** and **vector similarity search** — now with a **Google Drive ingestion pipeline** on top of the original semantic search demo.
 
-You ask a question. The app turns that question into an **embedding vector**, compares it against the vectors of every document stored in the database, and returns the **10 most similar document chunks** ranked by **similarity score**. You can literally see why the top result is the top result.
+> This project is an enhancement of the original [Spring RAG Example](https://github.com/kingofalldevs/Spring-RAG-Example): the semantic search core (embedding → vector store → similarity ranking) is the same, but documents can now be pulled straight out of a Google Drive folder, chunked, embedded and indexed automatically.
+
+You ask a question. The app turns that question into an **embedding vector**, compares it against the vectors of every document chunk stored in the database, and returns the **10 most similar chunks** ranked by **similarity score**. You can literally see why the top result is the top result.
 
 ```text
-"what is the capital of Ghana?"
-        │
-        ▼
-   embedding model  ──►  [0.12, -0.44, 0.73, ...]   (query vector)
-        │
-        ▼
-   compare with every document vector in pgvector
-        │
-        ▼
-   rank by cosine similarity  ──►  top 10 chunks + scores
+Google Drive folder ──► list files ──► extract text ──► chunk ──► embed ──► pgvector
+                                                                                 │
+"what is the capital of Ghana?"                                                  │
+        │                                                                        │
+        ▼                                                                        ▼
+   embedding model  ──►  [0.12, -0.44, 0.73, ...]  ──►  compare every stored vector
+        │                                                                        │
+        └──────────────────────────────────────►  rank by cosine similarity  ◄──┘
+                                                          │
+                                                          ▼
+                                              top 10 chunks + scores
 ```
 
 ## Try the Live Demo
@@ -30,7 +33,7 @@ Type any question into the search box and watch the results come back ranked by 
 ## What you're looking at
 
 - **Embedding** — a list of numbers that captures the *meaning* of a piece of text.
-- **Chunk** — a small piece of a document (in this demo, one sentence) that gets embedded individually. Long documents are split into chunks so each piece can be matched on its own.
+- **Chunk** — a small piece of a document that gets embedded individually. Long documents are split into chunks so each piece can be matched on its own.
 - **Vector store** — the database (PostgreSQL + `pgvector`) holding each chunk's vector.
 - **Similarity score** — how close the query vector is to a chunk vector; higher = more relevant.
 
@@ -38,7 +41,7 @@ Type any question into the search box and watch the results come back ranked by 
 
 ## The Demo in Action
 
-On startup the app seeds ~20 sample documents (sentences about Spring, Docker, Git, countries, cooking, etc.) into the vector store. Then every search ranks them against your query.
+On startup the app seeds ~20 sample documents (sentences about Spring, Docker, Git, countries, cooking, etc.) into the vector store. Then every search ranks them against your query — alongside anything you have ingested from Google Drive.
 
 ### Example: ask about a country
 
@@ -65,14 +68,116 @@ curl "https://spring-rag-example.onrender.com/api/rag/search?query=how+do+you+me
 
 The top result is the chunk about **cosine similarity**, even though the query never uses the word "cosine". That's semantic search at work.
 
+## Google Drive Ingestion
+
+This is the enhancement on top of the original demo: instead of only the built-in sample sentences, the app can pull a real Google Drive folder into the vector store and make its contents searchable.
+
+### How it works
+
+```text
+POST /api/rag/drive/ingest
+        │
+        ▼
+  DriveClient.listChildren(folder)          list files, paginate, skip trashed
+        │
+        ▼
+  recursive folder walk                      cycle-safe (visited set)
+        │
+        ▼
+  TextExtractor.extract(file)                MIME-type dispatch → plain text
+        │
+        ▼
+  Chunker.chunk(text)                        overlapping chunks on word/sentence boundaries
+        │
+        ▼
+  vectorStore.add(documents)                 deterministic IDs, batched inserts
+        │
+        ▼
+  { indexedFiles, chunks, skipped[] }        per-file report
+```
+
+1. **List** — `DriveClient` authenticates with a service account and calls `files.list` with `'<folderId>' in parents and trashed = false`, following pagination. With `recursive: true` (the default), sub-folders are traversed too (a visited set guards against cycles/shortcut loops).
+2. **Extract** — `TextExtractor` dispatches on MIME type:
+   - Google Docs → exported as `text/plain`
+   - Google Sheets → exported as `text/csv`
+   - Google Slides → exported as `text/plain`
+   - PDF → downloaded and extracted with PDFBox
+   - `text/plain`, `text/markdown`, `text/csv`, `application/json` → downloaded as UTF-8
+   - anything else (images, video, archives, …) → skipped with reason `UNSUPPORTED_MIME`
+3. **Chunk** — `Chunker` splits text into overlapping chunks (default 800 characters with 120 overlap, configurable), preferring paragraph breaks, then sentence ends, then whitespace. The next chunk starts on a word boundary so chunks never begin mid-word.
+4. **Store** — each chunk becomes a `Document` with a deterministic id (`UUID(fileId + ":" + chunkIndex)`), so re-ingesting the same folder overwrites rather than duplicates. Metadata is preserved per chunk:
+
+   | Metadata field | Meaning |
+   |---|---|
+   | `source` | `google-drive` |
+   | `fileId` | Drive file id |
+   | `fileName` | original file name |
+   | `mimeType` | file MIME type |
+   | `webViewLink` | link back to the file in Drive |
+   | `modifiedTime` | last modified (RFC 3339) |
+   | `chunkIndex` | 0-based index of this chunk |
+   | `chunkCount` | total chunks for this file |
+
+5. **Report** — the ingest call returns `indexedFiles`, `chunks` and a `skipped` array with a reason per skipped file (`UNSUPPORTED_MIME`, `EMPTY_TEXT`, or `ERROR: <message>`). A file-level failure is recorded, not fatal.
+
+### Ingest API
+
+```http
+POST /api/rag/drive/ingest
+Content-Type: application/json
+
+{ "folderId": "<id-or-url>", "recursive": true }
+```
+
+- `folderId` accepts a bare Drive folder ID **or** a full folder URL such as `https://drive.google.com/drive/folders/<id>`. If omitted, `drive.root-folder-id` (`DRIVE_ROOT_FOLDER_ID`) is used.
+- `recursive` defaults to `true`.
+
+Response:
+
+```json
+{
+  "indexedFiles": 1,
+  "chunks": 20,
+  "skipped": [
+    { "fileId": "abc", "name": "photo.jpg", "reason": "UNSUPPORTED_MIME" }
+  ]
+}
+```
+
+Indexed chunks are then searchable through the normal search endpoint and the UI; each Drive result card shows the source file name (linking to Drive) and its chunk index.
+
+### Google Drive setup (service account)
+
+1. Enable the **Google Drive API** in a Google Cloud project.
+2. Create a **service account** and download a JSON key (Keys → Add key → Create new key → JSON).
+3. **Share the target Drive folder** with the service account email (`...@<project>.iam.gserviceaccount.com`) as **Viewer**.
+4. Point the app at the key — either a path to the JSON file or the raw JSON contents:
+   ```bash
+   export DRIVE_ENABLED=true
+   export DRIVE_SERVICE_ACCOUNT_KEY="/path/to/key.json"
+   export DRIVE_ROOT_FOLDER_ID="163D0MUrt_ceLOGWFLL_U5V-BITw8BNIR"   # optional
+   ```
+5. Call the ingest endpoint, then search as usual.
+
+Drive support is off unless `DRIVE_ENABLED=true`, so the app runs as before without any credentials.
+
+### Cleanup / re-ingest
+
+Re-ingesting the same folder is idempotent: deterministic chunk ids overwrite the previous vectors. Note that chunks of files removed from Drive are **not** deleted automatically yet.
+
 ## How the code maps to the idea
 
 | Step | Where |
 |------|-------|
 | Seed documents | `DocumentService#saveSampleDocuments()` |
+| List a Drive folder | `DriveClient#listChildren()` |
+| Extract text (MIME → text) | `TextExtractor#extract()` |
+| Split into chunks | `Chunker#chunk()` |
+| Drive ingest pipeline | `DriveIngestionService#ingestFolder()` |
 | Embed + store | `vectorStore.add(documents)` (Spring AI → Google GenAI embeddings → pgvector) |
 | Embed query + rank | `DocumentService#searchDocuments()` with `topK(10)` |
 | Return scores | `RagController` (`GET /api/rag/search`) |
+| Drive ingest endpoint | `DriveController` (`POST /api/rag/drive/ingest`) |
 
 The similarity score in the response comes straight from the vector store — it is the model's measure of how close each chunk is to your question.
 
@@ -92,12 +197,16 @@ Returns up to **10** documents, ranked by similarity score (highest first):
 ]
 ```
 
+Drive chunks carry the metadata fields listed above (`source`, `fileName`, `webViewLink`, `chunkIndex`, `chunkCount`, …).
+
 ## Tech Stack
 
 - Java 17 / Spring Boot
 - Spring AI (vector store abstraction + embedding model)
 - PostgreSQL + pgvector
 - Google GenAI `gemini-embedding-001` embeddings (384 dimensions)
+- Google Drive API v3 + service-account auth (`google-api-services-drive`)
+- PDFBox (PDF text extraction)
 - Docker (Render-ready)
 
 ## Configuration
@@ -111,6 +220,11 @@ Set in `src/main/resources/application.properties`, driven by environment variab
 | `DB_PASSWORD` | Database password | *(required)* |
 | `GEMINI_API_KEY` | Google GenAI API key (embeddings) | *(required)* |
 | `PORT` | HTTP server port | `8080` |
+| `DRIVE_ENABLED` | Enable Google Drive ingestion | `false` |
+| `DRIVE_SERVICE_ACCOUNT_KEY` | Path to the service-account JSON key, or its raw JSON contents | *(required when enabled)* |
+| `DRIVE_ROOT_FOLDER_ID` | Default folder to ingest when the request omits `folderId` | *(empty)* |
+| `DRIVE_CHUNK_SIZE` | Max chunk length in characters | `800` |
+| `DRIVE_CHUNK_OVERLAP` | Overlap between consecutive chunks in characters | `120` |
 
 Embeddings and the vector store both use **384 dimensions**; the pgvector schema (`vector_store_gemini`) is created on startup.
 
@@ -122,10 +236,20 @@ export DB_USER="postgres"
 export DB_PASSWORD="secret"
 export GEMINI_API_KEY="..."
 
+# optional: Google Drive ingestion
+export DRIVE_ENABLED=true
+export DRIVE_SERVICE_ACCOUNT_KEY="/path/to/key.json"
+
 ./mvnw spring-boot:run
 ```
 
-Then open the search endpoint (see examples above), or just watch the seeded documents get ranked at startup.
+Then open the search UI at `http://localhost:8080/`, or ingest a Drive folder:
+
+```bash
+curl -X POST http://localhost:8080/api/rag/drive/ingest \
+  -H 'Content-Type: application/json' \
+  -d '{"folderId":"163D0MUrt_ceLOGWFLL_U5V-BITw8BNIR"}'
+```
 
 ## Running with Docker
 
