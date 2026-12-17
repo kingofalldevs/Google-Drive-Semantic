@@ -28,6 +28,34 @@
     <div id="results">
       <div class="empty">Results will appear here.</div>
     </div>
+
+    <section class="drive" id="drive-panel" hidden>
+      <div class="drive-head">
+        <div class="drive-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21.4 15.5a5.5 5.5 0 0 0-3.7-9.9 7 7 0 0 0-13.5 2.3A4.8 4.8 0 0 0 4.6 17"/>
+            <path d="M12 12v7"/>
+            <path d="m8.5 15.5 3.5-3.5 3.5 3.5"/>
+          </svg>
+        </div>
+        <div class="drive-meta">
+          <div class="drive-title">Google Drive</div>
+          <div class="drive-sub" id="drive-sub">Sync files from your configured Drive folder</div>
+        </div>
+        <button type="button" class="btn drive-btn" id="drive-sync">
+          <span class="drive-btn-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.6-6.4"/>
+              <path d="M21 3v6h-6"/>
+            </svg>
+          </span>
+          <span class="drive-btn-label">Sync now</span>
+        </button>
+      </div>
+      <div class="drive-body" id="drive-body">
+        <div class="drive-status" id="drive-status" hidden></div>
+      </div>
+    </section>
   </div>
 
   <script>
@@ -145,6 +173,111 @@
       if (!q) return;
       search(q);
     });
+
+    const drivePanel = document.getElementById('drive-panel');
+    const driveSync = document.getElementById('drive-sync');
+    const driveStatus = document.getElementById('drive-status');
+    const driveSub = document.getElementById('drive-sub');
+
+    function setDriveStatus(kind, text) {
+      driveStatus.hidden = false;
+      driveStatus.className = 'drive-status' + (kind ? ' ' + kind : '');
+      driveStatus.textContent = text || '';
+    }
+
+    function stat(label, value) {
+      const el = document.createElement('div');
+      el.className = 'stat';
+      const v = document.createElement('div');
+      v.className = 'stat-value';
+      v.textContent = value;
+      const l = document.createElement('div');
+      l.className = 'stat-label';
+      l.textContent = label;
+      el.appendChild(v);
+      el.appendChild(l);
+      return el;
+    }
+
+    function renderDriveResult(result) {
+      driveStatus.hidden = false;
+      driveStatus.className = 'drive-status';
+      driveStatus.textContent = '';
+
+      const stats = document.createElement('div');
+      stats.className = 'stats';
+      stats.appendChild(stat('files indexed', String(result.indexedFiles)));
+      stats.appendChild(stat('chunks stored', String(result.chunks)));
+      stats.appendChild(stat('skipped', String((result.skipped || []).length)));
+      driveStatus.appendChild(stats);
+
+      if (result.skipped && result.skipped.length) {
+        const details = document.createElement('details');
+        details.className = 'drive-skipped';
+        const summary = document.createElement('summary');
+        summary.textContent = 'Skipped files (' + result.skipped.length + ')';
+        details.appendChild(summary);
+
+        const list = document.createElement('ul');
+        result.skipped.forEach((s) => {
+          const li = document.createElement('li');
+          const name = document.createElement('span');
+          name.textContent = s.name || s.fileId;
+          const reason = document.createElement('span');
+          reason.className = 'reason';
+          reason.textContent = s.reason;
+          li.appendChild(name);
+          li.appendChild(reason);
+          list.appendChild(li);
+        });
+        details.appendChild(list);
+        driveStatus.appendChild(details);
+      }
+    }
+
+    async function syncDrive() {
+      driveSync.disabled = true;
+      driveSync.classList.add('loading');
+      setDriveStatus('', 'Syncing your Drive folder…');
+
+      try {
+        const res = await fetch('/api/rag/drive/ingest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        if (!res.ok) {
+          let message = 'HTTP ' + res.status;
+          try { const err = await res.json(); if (err.message) message += ': ' + err.message; } catch (_) {}
+          throw new Error(message);
+        }
+        renderDriveResult(await res.json());
+      } catch (err) {
+        setDriveStatus('error', 'Sync failed: ' + err.message);
+      } finally {
+        driveSync.disabled = false;
+        driveSync.classList.remove('loading');
+      }
+    }
+
+    driveSync.addEventListener('click', syncDrive);
+
+    (async function initDrivePanel() {
+      try {
+        const res = await fetch('/api/rag/drive/info');
+        if (!res.ok) return; // Drive not enabled on the server.
+        const info = await res.json();
+        drivePanel.hidden = false;
+        if (info.rootFolderId) {
+          driveSub.textContent = 'Folder ' + info.rootFolderId;
+        } else {
+          driveSync.disabled = true;
+          setDriveStatus('warn', 'No folder configured (set DRIVE_ROOT_FOLDER_ID on the server).');
+        }
+      } catch (_) {
+        // Ignore: Drive panel stays hidden.
+      }
+    })();
   </script>
 </body>
 </html>

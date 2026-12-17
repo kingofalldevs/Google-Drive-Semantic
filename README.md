@@ -1,24 +1,26 @@
 # Google Drive Semantic Search
 
-A small, hands-on demo of **how Retrieval-Augmented Generation (RAG) actually works** using **embedding models** and **vector similarity search** — now with a **Google Drive ingestion pipeline** on top of the original semantic search demo.
+Semantic search over your **Google Drive** — ingest a Drive folder, chunk and embed its documents, and search them by meaning.
 
-> This project is an enhancement of the original [Spring RAG Example](https://github.com/kingofalldevs/Spring-RAG-Example): the semantic search core (embedding → vector store → similarity ranking) is the same, but documents can now be pulled straight out of a Google Drive folder, chunked, embedded and indexed automatically.
-
-You ask a question. The app turns that question into an **embedding vector**, compares it against the vectors of every document chunk stored in the database, and returns the **10 most similar chunks** ranked by **similarity score**. You can literally see why the top result is the top result.
+This project is an enhancement of the original [Spring RAG Example](https://github.com/kingofalldevs/Spring-RAG-Example). The semantic search core (embeddings, pgvector, cosine-similarity ranking, the small search UI) is carried over from that project; **this repo adds the Google Drive ingestion pipeline on top**.
 
 ```text
 Google Drive folder ──► list files ──► extract text ──► chunk ──► embed ──► pgvector
                                                                                  │
-"what is the capital of Ghana?"                                                  │
-        │                                                                        │
-        ▼                                                                        ▼
-   embedding model  ──►  [0.12, -0.44, 0.73, ...]  ──►  compare every stored vector
-        │                                                                        │
-        └──────────────────────────────────────►  rank by cosine similarity  ◄──┘
+query ──► embed ──► compare every stored vector ──► rank by cosine similarity ◄──┘
                                                           │
                                                           ▼
                                               top 10 chunks + scores
 ```
+
+## What's new here
+
+- **Google Drive ingestion** — point the app at a Drive folder (recursive) and it lists, extracts, chunks, embeds and stores the content in pgvector.
+- **Text extraction by MIME type** — Google Docs / Sheets / Slides exports, PDF via PDFBox, plain text / markdown / CSV / JSON; everything else is reported as skipped.
+- **Boundary-aware chunking** — overlapping chunks that prefer paragraph/sentence ends and never start mid-word.
+- **Search UI with a Sync button** — a "Google Drive" panel syncs the configured folder in one click and shows indexed/skipped counts; result cards link back to the source file and show the chunk index.
+
+For the RAG basics (what an embedding is, why scores are still returned for irrelevant queries, etc.) see the original project's README — the search behaviour here is unchanged.
 
 ## Try the Live Demo
 
@@ -26,51 +28,11 @@ A deployed instance is running on Render:
 
 <a href="https://spring-rag-example.onrender.com/" target="_blank" rel="noopener noreferrer">https://spring-rag-example.onrender.com/</a>
 
-Type any question into the search box and watch the results come back ranked by similarity score. The top result is the chunk the embedding model considered most relevant to your question.
+Type any question into the search box and watch the results come back ranked by similarity score. If Drive is configured, use the **Sync** panel to ingest the configured folder first.
 
 > ⚠️ The live instance runs on Render's free tier, so the first request may take a few seconds while the service wakes up.
 
-## What you're looking at
-
-- **Embedding** — a list of numbers that captures the *meaning* of a piece of text.
-- **Chunk** — a small piece of a document that gets embedded individually. Long documents are split into chunks so each piece can be matched on its own.
-- **Vector store** — the database (PostgreSQL + `pgvector`) holding each chunk's vector.
-- **Similarity score** — how close the query vector is to a chunk vector; higher = more relevant.
-
-> **Even irrelevant questions return results.** The vector store always returns the *closest* chunks it can find — it has no built-in concept of "not relevant". If you ask something unrelated to any stored document (for example, "what is the weather on Mars?"), you will still get 10 chunks, but their similarity scores will be very low — close to zero. A high score means a strong match; a near-zero score means the question has little in common with anything in the database. This is an important thing to check when building RAG systems: always look at the scores, not just the returned text.
-
-## The Demo in Action
-
-On startup the app seeds ~20 sample documents (sentences about Spring, Docker, Git, countries, cooking, etc.) into the vector store. Then every search ranks them against your query — alongside anything you have ingested from Google Drive.
-
-### Example: ask about a country
-
-```bash
-curl "https://spring-rag-example.onrender.com/api/rag/search?query=what+is+the+capital+of+Ghana"
-```
-
-```json
-[
-  { "text": "Accra is the capital city of Ghana and lies on the Atlantic coast.", "score": 0.91, "metadata": {} },
-  { "text": "Jollof rice is cooked in a seasoned tomato sauce and is popular in West Africa.", "score": 0.68, "metadata": {} },
-  { "text": "PostgreSQL is a powerful relational database that supports extensions like pgvector...", "score": 0.61, "metadata": {} },
-  ... 7 more, ranked by descending similarity
-]
-```
-
-Notice the ranking: the *Ghana/Accra* chunk wins by a wide margin, the *West Africa* dish comes next, and unrelated topics fall to the bottom. **No keyword matching** — the embedding model understands that "capital of Ghana" is about Accra.
-
-### Example: ask about a concept
-
-```bash
-curl "https://spring-rag-example.onrender.com/api/rag/search?query=how+do+you+measure+how+similar+two+vectors+are"
-```
-
-The top result is the chunk about **cosine similarity**, even though the query never uses the word "cosine". That's semantic search at work.
-
 ## Google Drive Ingestion
-
-This is the enhancement on top of the original demo: instead of only the built-in sample sentences, the app can pull a real Google Drive folder into the vector store and make its contents searchable.
 
 ### How it works
 
@@ -146,18 +108,27 @@ Response:
 
 Indexed chunks are then searchable through the normal search endpoint and the UI; each Drive result card shows the source file name (linking to Drive) and its chunk index.
 
+### Sync from the UI
+
+When Drive is enabled the search page shows a **Google Drive** panel:
+
+- The panel is shown whenever `GET /api/rag/drive/info` reports Drive enabled on the server.
+- **Sync now** posts `{}` to `/api/rag/drive/ingest`, which uses the configured `DRIVE_ROOT_FOLDER_ID` — no URL to type.
+- After a sync it shows stats (files indexed / chunks stored / skipped) and a collapsible list of skipped files with reasons.
+- If no root folder is configured the button is disabled and a hint is shown.
+
 ### Google Drive setup (service account)
 
 1. Enable the **Google Drive API** in a Google Cloud project.
 2. Create a **service account** and download a JSON key (Keys → Add key → Create new key → JSON).
 3. **Share the target Drive folder** with the service account email (`...@<project>.iam.gserviceaccount.com`) as **Viewer**.
-4. Point the app at the key — either a path to the JSON file or the raw JSON contents:
+4. Set the env vars (or put them in the gitignored `application-local.properties`):
    ```bash
    export DRIVE_ENABLED=true
    export DRIVE_SERVICE_ACCOUNT_KEY="/path/to/key.json"
-   export DRIVE_ROOT_FOLDER_ID="163D0MUrt_ceLOGWFLL_U5V-BITw8BNIR"   # optional
+   export DRIVE_ROOT_FOLDER_ID="<folder-id>"   # optional, used by the UI Sync button
    ```
-5. Call the ingest endpoint, then search as usual.
+5. Click **Sync** in the UI or call the ingest endpoint, then search as usual.
 
 Drive support is off unless `DRIVE_ENABLED=true`, so the app runs as before without any credentials.
 
@@ -169,17 +140,15 @@ Re-ingesting the same folder is idempotent: deterministic chunk ids overwrite th
 
 | Step | Where |
 |------|-------|
-| Seed documents | `DocumentService#saveSampleDocuments()` |
 | List a Drive folder | `DriveClient#listChildren()` |
 | Extract text (MIME → text) | `TextExtractor#extract()` |
 | Split into chunks | `Chunker#chunk()` |
 | Drive ingest pipeline | `DriveIngestionService#ingestFolder()` |
 | Embed + store | `vectorStore.add(documents)` (Spring AI → Google GenAI embeddings → pgvector) |
 | Embed query + rank | `DocumentService#searchDocuments()` with `topK(10)` |
-| Return scores | `RagController` (`GET /api/rag/search`) |
+| Search endpoint | `RagController` (`GET /api/rag/search`) |
 | Drive ingest endpoint | `DriveController` (`POST /api/rag/drive/ingest`) |
-
-The similarity score in the response comes straight from the vector store — it is the model's measure of how close each chunk is to your question.
+| Drive info endpoint | `DriveController` (`GET /api/rag/drive/info`) |
 
 ## API
 
@@ -198,6 +167,15 @@ Returns up to **10** documents, ranked by similarity score (highest first):
 ```
 
 Drive chunks carry the metadata fields listed above (`source`, `fileName`, `webViewLink`, `chunkIndex`, `chunkCount`, …).
+
+### Drive
+
+```http
+GET  /api/rag/drive/info
+POST /api/rag/drive/ingest
+```
+
+See [Google Drive Ingestion](#google-drive-ingestion).
 
 ## Tech Stack
 
@@ -222,7 +200,7 @@ Set in `src/main/resources/application.properties`, driven by environment variab
 | `PORT` | HTTP server port | `8080` |
 | `DRIVE_ENABLED` | Enable Google Drive ingestion | `false` |
 | `DRIVE_SERVICE_ACCOUNT_KEY` | Path to the service-account JSON key, or its raw JSON contents | *(required when enabled)* |
-| `DRIVE_ROOT_FOLDER_ID` | Default folder to ingest when the request omits `folderId` | *(empty)* |
+| `DRIVE_ROOT_FOLDER_ID` | Folder to ingest by default (used by the UI Sync button) | *(empty)* |
 | `DRIVE_CHUNK_SIZE` | Max chunk length in characters | `800` |
 | `DRIVE_CHUNK_OVERLAP` | Overlap between consecutive chunks in characters | `120` |
 
@@ -239,16 +217,17 @@ export GEMINI_API_KEY="..."
 # optional: Google Drive ingestion
 export DRIVE_ENABLED=true
 export DRIVE_SERVICE_ACCOUNT_KEY="/path/to/key.json"
+export DRIVE_ROOT_FOLDER_ID="<folder-id>"
 
 ./mvnw spring-boot:run
 ```
 
-Then open the search UI at `http://localhost:8080/`, or ingest a Drive folder:
+Then open the search UI at `http://localhost:8080/` and use the **Sync** panel, or ingest a folder via the API:
 
 ```bash
 curl -X POST http://localhost:8080/api/rag/drive/ingest \
   -H 'Content-Type: application/json' \
-  -d '{"folderId":"163D0MUrt_ceLOGWFLL_U5V-BITw8BNIR"}'
+  -d '{"folderId":"<folder-id-or-url>"}'
 ```
 
 ## Running with Docker
