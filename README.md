@@ -2,16 +2,20 @@
 
 Semantic search over your **Google Drive** — ingest a Drive folder, chunk and embed its documents, and search them by meaning.
 
-This project is an enhancement of the original [Spring RAG Example](https://github.com/kingofalldevs/Spring-RAG-Example). The semantic search core (embeddings, pgvector, cosine-similarity ranking, the small search UI) is carried over from that project; **this repo adds the Google Drive ingestion pipeline on top**.
 
-```text
-Google Drive folder ──► list files ──► extract text ──► chunk ──► embed ──► pgvector
-                                                                                 │
-query ──► embed ──► compare every stored vector ──► rank by cosine similarity ◄──┘
-                                                          │
-                                                          ▼
-                                              top 10 chunks + scores
-```
+https://github.com/user-attachments/assets/ef988074-30f9-4a9f-9121-9f8b4db9cf7d
+
+
+This project is an enhancement of the original [Spring RAG Example](https://github.com/kingofalldevs/Spring-RAG-Example). The semantic search core (embeddings, pgvector, cosine-similarity ranking, the small search UI) is carried over from that project; **this repo adds the Google Drive ingestion pipeline on top**.
+                    
+                    ```text
+                    Google Drive folder ──► list files ──► extract text ──► chunk ──► embed ──► pgvector
+                                                                                                     │
+                    query ──► embed ──► compare every stored vector ──► rank by cosine similarity ◄──┘
+                                                                              │
+                                                                              ▼
+                                                                  top 10 chunks + scores
+                    ```
 
 ## What's new here
 
