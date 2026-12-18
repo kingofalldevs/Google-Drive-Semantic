@@ -12,9 +12,9 @@ This project is an enhancement of the original [Spring RAG Example](https://gith
 Google Drive folder ──► list files ──► extract text ──► chunk ──► embed ──► pgvector
                                                                                  │
 query ──► embed ──► compare every stored vector ──► rank by cosine similarity ◄──┘
-                                                                              │
-                                                                              ▼
-                                                                  top 10 chunks + scores
+                                │
+                                ▼
+                       top 10 chunks + scores
 ```
 
 ## What's new here
