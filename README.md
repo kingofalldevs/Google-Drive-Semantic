@@ -1,6 +1,6 @@
 # Google Drive Semantic Search
 
-Semantic search over your **Google Drive** — ingest a Drive folder, chunk and embed its documents, and search them by meaning.
+Semantic search over your **Google Drive** - ingest a Drive folder, chunk and embed its documents, and search them by meaning.
 
 
 
@@ -29,15 +29,6 @@ query ──► embed ──► compare every stored vector ──► rank by co
 
 For the RAG basics (what an embedding is, why scores are still returned for irrelevant queries, etc.) see the original project's README — the search behaviour here is unchanged.
 
-## Try the Live Demo
-
-A deployed instance is running on Render:
-
-<a href="https://spring-rag-example.onrender.com/" target="_blank" rel="noopener noreferrer">https://spring-rag-example.onrender.com/</a>
-
-Type any question into the search box and watch the results come back ranked by similarity score. If Drive is configured, use the **Sync** panel to ingest the configured folder first.
-
-> ⚠️ The live instance runs on Render's free tier, so the first request may take a few seconds while the service wakes up.
 
 ## Google Drive Ingestion
 
